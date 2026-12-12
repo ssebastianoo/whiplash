@@ -1,6 +1,9 @@
 //! Live (socket) and offline (project file) request execution.
 
-use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
+use std::io::{BufRead, BufReader};
+use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -81,12 +84,14 @@ impl Backend {
 // Live
 // ----------------------------------------------------------------------
 
+#[cfg(unix)]
 pub struct Live {
     socket: PathBuf,
     reader: BufReader<UnixStream>,
     writer: UnixStream,
 }
 
+#[cfg(unix)]
 impl Live {
     fn connect(socket: &Path) -> Result<Self> {
         let stream = UnixStream::connect(socket).with_context(|| {
@@ -112,6 +117,23 @@ impl Live {
             bail!("the app closed the connection without replying");
         }
         serde_json::from_str(reply.trim_end()).with_context(|| format!("invalid response from the app: {}", reply.trim_end()))
+    }
+}
+
+#[cfg(not(unix))]
+pub struct Live;
+
+#[cfg(not(unix))]
+impl Live {
+    fn connect(socket: &Path) -> Result<Self> {
+        bail!(
+            "live control socket is only supported on Unix (cannot connect to {}; use --project FILE for offline editing)",
+            socket.display()
+        )
+    }
+
+    fn send(&mut self, _req: &Request) -> Result<Response> {
+        unreachable!("Live::connect always fails on non-Unix platforms")
     }
 }
 

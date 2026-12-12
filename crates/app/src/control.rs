@@ -7,17 +7,22 @@
 //! thread, since probing blocks) is sent with a reply channel to a
 //! foreground task that holds a `WeakEntity<AppState>`.
 
+#[cfg(unix)]
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::mpsc;
+#[cfg(unix)]
 use std::time::Duration;
 
 use gpui::*;
 use timeline::MediaInfo;
 use timeline::protocol::{Request, Response, socket_path};
 
-use crate::state::{AppState, probe_safely};
+#[cfg(unix)]
+use crate::state::probe_safely;
+use crate::state::AppState;
 
 struct ControlMsg {
     request: Request,
@@ -52,6 +57,15 @@ pub fn start(cx: &mut Context<AppState>) -> Task<()> {
     })
 }
 
+#[cfg(not(unix))]
+fn spawn_listener(path: PathBuf, _tx: async_channel::Sender<ControlMsg>) {
+    eprintln!(
+        "control socket: Unix domain sockets are not supported on this platform ({})",
+        path.display()
+    );
+}
+
+#[cfg(unix)]
 fn spawn_listener(path: PathBuf, tx: async_channel::Sender<ControlMsg>) {
     // Remove a stale socket file from a previous run.
     if path.exists() {
@@ -89,6 +103,7 @@ fn spawn_listener(path: PathBuf, tx: async_channel::Sender<ControlMsg>) {
         .expect("spawn control thread");
 }
 
+#[cfg(unix)]
 fn serve_connection(stream: UnixStream, tx: async_channel::Sender<ControlMsg>) {
     let Ok(read_half) = stream.try_clone() else {
         return;
